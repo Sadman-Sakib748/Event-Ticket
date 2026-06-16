@@ -221,7 +221,7 @@ export default function EventDetailPage() {
             className="inline-flex items-center gap-2 text-purple-600 hover:text-purple-800 transition-all duration-300 mb-6 group"
           >
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            Back to Events
+            Back to  Events
           </Link>
         </motion.div>
 

@@ -204,7 +204,7 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                {/* Demo Credentials */}
+ 
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                   <p className="text-sm text-amber-800 font-medium mb-1">Demo Credentials:</p>
                   <p className="text-xs text-amber-700">sadman.sakib34523@gmail.com</p>

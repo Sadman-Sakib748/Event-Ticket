@@ -118,7 +118,7 @@ export default function LoginPage() {
         ))}
       </div>
 
-      {/* Main Content */}
+
       <div className="relative z-10 w-full max-w-md">
         <motion.div
           initial={{ opacity: 0, y: 50 }}

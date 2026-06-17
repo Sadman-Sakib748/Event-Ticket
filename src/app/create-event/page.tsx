@@ -6,17 +6,12 @@ import { motion } from 'framer-motion'
 import {
   Calendar, MapPin, DollarSign, Image as ImageIcon, Ticket,
   ArrowLeft, Loader2, AlertCircle, Clock, Users, FileText,
-  Sparkles, ChevronRight
+  Sparkles, ChevronRight, CheckCircle
 } from 'lucide-react'
 import Link from 'next/link'
 import { useAuthStore } from '@/store/authStore'
-import { eventAPI } from '@/lib/api-client'
+import { eventAPI, categoryAPI } from '@/lib/api-client'
 import toast from 'react-hot-toast'
-
-const categories = [
-  "Technology", "Music", "Business", "Art", "Food",
-  "Education", "Sports", "Health", "Entertainment", "Other"
-]
 
 const formVariants = {
   hidden: { opacity: 0, x: -20 },
@@ -43,11 +38,37 @@ const previewVariants = {
   },
 }
 
+interface Category {
+  _id: string
+  name: string
+  slug?: string
+  icon?: string
+  color?: string
+}
+
+// 🔥 ডিফল্ট ক্যাটাগরি - ব্যাকএন্ড থেকে ডেটা না এলে এগুলো দেখাবে
+const DEFAULT_CATEGORIES: Category[] = [
+  { _id: '1', name: 'Technology', slug: 'technology' },
+  { _id: '2', name: 'Music', slug: 'music' },
+  { _id: '3', name: 'Business', slug: 'business' },
+  { _id: '4', name: 'Art', slug: 'art' },
+  { _id: '5', name: 'Food', slug: 'food' },
+  { _id: '6', name: 'Education', slug: 'education' },
+  { _id: '7', name: 'Sports', slug: 'sports' },
+  { _id: '8', name: 'Health', slug: 'health' },
+  { _id: '9', name: 'Entertainment', slug: 'entertainment' },
+  { _id: '10', name: 'Other', slug: 'other' },
+]
+
 export default function CreateEventPage() {
   const router = useRouter()
   const { isAuthenticated, user } = useAuthStore()
   const [loading, setLoading] = useState(false)
+  const [loadingCategories, setLoadingCategories] = useState(true)
+  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES) // 🔥 ডিফল্ট সেট করুন
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [eventCreated, setEventCreated] = useState(false)
+  const [createdEventSlug, setCreatedEventSlug] = useState('')
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -66,6 +87,69 @@ export default function CreateEventPage() {
       vvip: { price: 0, total: 20, available: true, maxPerUser: 3 },
     },
   })
+
+  // Load categories from API
+  useEffect(() => {
+    const loadCategories = async () => {
+      try {
+        setLoadingCategories(true)
+        console.log('🔄 Loading categories...')
+
+        const response = await categoryAPI.getAll()
+        console.log('📥 Category API Response:', response)
+
+        let categoriesData: Category[] = []
+
+        // 🔥 বিভিন্ন রেসপন্স স্ট্রাকচার হ্যান্ডেল করুন
+        if (response) {
+          if (Array.isArray(response)) {
+            categoriesData = response
+          } else if (response.data && Array.isArray(response.data)) {
+            categoriesData = response.data
+          } else if (response.categories && Array.isArray(response.categories)) {
+            categoriesData = response.categories
+          } else if (response.docs && Array.isArray(response.docs)) {
+            categoriesData = response.docs
+          } else if (response.items && Array.isArray(response.items)) {
+            categoriesData = response.items
+          } else if (response.results && Array.isArray(response.results)) {
+            categoriesData = response.results
+          } else if (typeof response === 'object') {
+            // 🔥 যদি অবজেক্ট হয়, সব ভ্যালু চেক করুন
+            for (const key in response) {
+              if (Array.isArray(response[key]) && response[key].length > 0) {
+                const firstItem = response[key][0]
+                if (firstItem && (firstItem.name || firstItem._id)) {
+                  categoriesData = response[key]
+                  break
+                }
+              }
+            }
+          }
+        }
+
+        // 🔥 ভ্যালিড ক্যাটাগরি চেক করুন
+        if (categoriesData.length > 0 && categoriesData[0]?.name) {
+          console.log('✅ Categories loaded:', categoriesData)
+          setCategories(categoriesData)
+        } else {
+          console.warn('⚠️ No valid categories found, using defaults')
+          setCategories(DEFAULT_CATEGORIES)
+        }
+
+      } catch (error) {
+        console.error('❌ Failed to load categories:', error)
+        toast.error('Failed to load categories, using default ones')
+        setCategories(DEFAULT_CATEGORIES)
+      } finally {
+        setLoadingCategories(false)
+      }
+    }
+
+    if (isAuthenticated) {
+      loadCategories()
+    }
+  }, [isAuthenticated])
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -87,6 +171,7 @@ export default function CreateEventPage() {
     else if (formData.description.length < 10) newErrors.description = 'Description must be at least 10 characters'
 
     if (!formData.date) newErrors.date = 'Date is required'
+    if (!formData.time) newErrors.time = 'Time is required'
 
     if (!formData.location.trim()) newErrors.location = 'Location is required'
 
@@ -97,6 +182,29 @@ export default function CreateEventPage() {
     return Object.keys(newErrors).length === 0
   }
 
+  const resetForm = () => {
+    setFormData({
+      title: '',
+      description: '',
+      date: '',
+      time: '18:00',
+      endTime: '',
+      location: '',
+      venue: '',
+      image: '',
+      category: '',
+      tags: [],
+      isFeatured: false,
+      ticketTypes: {
+        regular: { price: 0, total: 100, available: true, maxPerUser: 10 },
+        vip: { price: 0, total: 50, available: true, maxPerUser: 5 },
+        vvip: { price: 0, total: 20, available: true, maxPerUser: 3 },
+      },
+    })
+    setErrors({})
+    setEventCreated(false)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -105,11 +213,50 @@ export default function CreateEventPage() {
       return
     }
 
+    // Check if date is in the future
+    const selectedDate = new Date(formData.date)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+
+    if (selectedDate < today) {
+      toast.error('Event date must be in the future')
+      setErrors(prev => ({ ...prev, date: 'Date must be in the future' }))
+      return
+    }
+
     setLoading(true)
     try {
+      // Create ISO datetime string for backend
+      const dateObj = new Date(formData.date)
+      const [hours, minutes] = formData.time.split(':').map(Number)
+      dateObj.setHours(hours, minutes, 0, 0)
+      const isoDate = dateObj.toISOString()
+
+      // Find category ID from name or slug
+      let categoryId = undefined
+      if (formData.category) {
+        const selectedCategory = categories.find(
+          cat => cat.name === formData.category ||
+            cat._id === formData.category ||
+            cat.slug === formData.category
+        )
+        if (selectedCategory) {
+          categoryId = selectedCategory.slug || selectedCategory._id
+        }
+      }
+
       const eventData = {
-        ...formData,
-        date: new Date(formData.date).toISOString(),
+        title: formData.title.trim(),
+        description: formData.description.trim(),
+        date: isoDate,
+        time: formData.time,
+        endTime: formData.endTime || undefined,
+        location: formData.location.trim(),
+        venue: formData.venue.trim() || undefined,
+        image: formData.image.trim() || undefined,
+        category: categoryId,
+        tags: formData.tags || [],
+        isFeatured: formData.isFeatured || false,
         ticketTypes: {
           regular: {
             price: Number(formData.ticketTypes.regular.price),
@@ -132,24 +279,46 @@ export default function CreateEventPage() {
         }
       }
 
-      console.log('📤 Creating event:', eventData)
+      console.log('📤 Sending event data:', JSON.stringify(eventData, null, 2))
+
       const result = await eventAPI.create(eventData)
-      console.log('✅ Event created:', result)
+      console.log('✅ Event created successfully:', result)
 
       toast.success('Event created successfully! 🎉')
-      router.push('/')
-    } catch (error: any) {
-      console.error('❌ Create event error:', error)
-      const errorMessage = error.response?.data?.message || error.message || 'Failed to create event'
-      toast.error(errorMessage)
 
-      if (error.response?.data?.errors) {
-        const backendErrors: Record<string, string> = {}
-        error.response.data.errors.forEach((err: any) => {
-          backendErrors[err.path?.[0] || 'general'] = err.message
-        })
-        setErrors(backendErrors)
+      setEventCreated(true)
+      setCreatedEventSlug(result.slug || result._id)
+
+      resetForm()
+
+    } catch (error: any) {
+      console.error('❌ Full error object:', error)
+
+      if (error.response) {
+        console.log('📥 Error Status:', error.response.status)
+        console.log('📥 Error Data:', error.response.data)
+
+        const errorData = error.response.data
+
+        if (errorData.errors && Array.isArray(errorData.errors)) {
+          errorData.errors.forEach((err: any) => {
+            const field = err.path?.join('.') || err.field || 'general'
+            const message = err.message || err.msg || 'Invalid value'
+            toast.error(`${field}: ${message}`)
+            setErrors(prev => ({ ...prev, [field]: message }))
+          })
+        } else if (errorData.message) {
+          toast.error(errorData.message)
+        } else {
+          toast.error('Failed to create event. Please try again.')
+        }
+
+      } else if (error.request) {
+        toast.error('No response from server. Please check your network connection.')
+      } else {
+        toast.error(error.message || 'Failed to create event. Please try again.')
       }
+
     } finally {
       setLoading(false)
     }
@@ -181,6 +350,15 @@ export default function CreateEventPage() {
 
   if (!isAuthenticated) {
     return null
+  }
+
+  // 🔥 ক্যাটাগরি নির্বাচনের জন্য হেল্পার
+  const getCategoryValue = (cat: Category) => {
+    return cat.slug || cat._id || cat.name
+  }
+
+  const getCategoryLabel = (cat: Category) => {
+    return cat.icon ? `${cat.icon} ${cat.name}` : cat.name
   }
 
   return (
@@ -218,6 +396,43 @@ export default function CreateEventPage() {
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
             Back to Home
           </Link>
+
+          {/* Success Message */}
+          {eventCreated && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0">
+                  <CheckCircle className="w-6 h-6 text-white" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-green-700 dark:text-green-400 font-semibold text-lg">
+                    Event Created Successfully! 🎉
+                  </h3>
+                  <p className="text-sm text-green-600 dark:text-green-500 mt-1">
+                    Your event has been created. You can view it in your dashboard.
+                  </p>
+                  <div className="flex flex-wrap gap-3 mt-3">
+                    <button
+                      onClick={resetForm}
+                      className="text-sm px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                    >
+                      Create Another Event
+                    </button>
+                    <button
+                      onClick={() => router.push('/dashboard/my-events')}
+                      className="text-sm px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                    >
+                      View My Events
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 max-w-7xl mx-auto">
             {/* Form - 3 columns */}
@@ -277,7 +492,7 @@ export default function CreateEventPage() {
                     </div>
 
                     {/* Date & Time */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                           <Calendar className="w-4 h-4 inline mr-1.5" />
@@ -300,12 +515,31 @@ export default function CreateEventPage() {
                       <div>
                         <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                           <Clock className="w-4 h-4 inline mr-1.5" />
-                          Start Time
+                          Start Time <span className="text-red-500">*</span>
                         </label>
                         <input
                           type="time"
                           value={formData.time}
                           onChange={(e) => handleInputChange('time', e.target.value)}
+                          className={`w-full px-4 py-3 rounded-xl border-2 ${errors.time ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 dark:border-gray-600 focus:ring-purple-500'
+                            } bg-gray-50 dark:bg-gray-700/50 text-gray-900 dark:text-white focus:outline-none focus:ring-2 transition-all`}
+                        />
+                        {errors.time && (
+                          <p className="text-red-500 text-xs mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3" /> {errors.time}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                          <Clock className="w-4 h-4 inline mr-1.5" />
+                          End Time
+                        </label>
+                        <input
+                          type="time"
+                          value={formData.endTime}
+                          onChange={(e) => handleInputChange('endTime', e.target.value)}
                           className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
                         />
                       </div>
@@ -347,7 +581,7 @@ export default function CreateEventPage() {
                       </div>
                     </div>
 
-                    {/* Category */}
+                    {/* Category - Loaded from API with Default Fallback */}
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                         Category
@@ -356,12 +590,34 @@ export default function CreateEventPage() {
                         value={formData.category}
                         onChange={(e) => handleInputChange('category', e.target.value)}
                         className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                        disabled={loadingCategories}
                       >
                         <option value="">Select a category</option>
-                        {categories.map((cat) => (
-                          <option key={cat} value={cat}>{cat}</option>
-                        ))}
+                        {loadingCategories ? (
+                          <option value="" disabled>Loading categories...</option>
+                        ) : (
+                          categories && categories.length > 0 ? (
+                            categories.map((cat) => (
+                              <option key={cat._id || cat.name} value={getCategoryValue(cat)}>
+                                {getCategoryLabel(cat)}
+                              </option>
+                            ))
+                          ) : (
+                            <option value="" disabled>No categories available</option>
+                          )
+                        )}
                       </select>
+                      {loadingCategories && (
+                        <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Loading categories...
+                        </p>
+                      )}
+                      {!loadingCategories && categories.length === 0 && (
+                        <p className="text-xs text-amber-500 mt-1">
+                          ⚠️ No categories found. Please add categories in admin panel.
+                        </p>
+                      )}
                     </div>
 
                     {/* Image URL */}
@@ -374,7 +630,7 @@ export default function CreateEventPage() {
                         type="url"
                         value={formData.image}
                         onChange={(e) => handleInputChange('image', e.target.value)}
-                        placeholder="https://example.com/image.jpg"
+                        placeholder="https://images.unsplash.com/photo-1540575467063-178a50c2df87"
                         className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
                       />
                     </div>

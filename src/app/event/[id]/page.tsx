@@ -253,7 +253,7 @@ export default function EventDetailPage() {
           )}
           
           {/* Hero Overlay Content */}
-          <div className="absolute bottom-0 left-0 right-0 p-8 md:p-12 z-20 bg-gradient-to-br from-amber-600 via-orange-600 to-yellow-600">
+          <div className="absolute bottom-0 left-0 right-0 p-8 md:p-12 z-20 ">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="space-y-4 max-w-3xl">
                 <div className="flex flex-wrap items-center gap-3">
